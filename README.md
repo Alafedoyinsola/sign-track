@@ -6,6 +6,8 @@ Upload a video with English speech. Sign Track transcribes it with Sign-Speak, l
 
 Built for the Sign-Speak IRIS 5 Hackathon.
 
+**Try it:** https://sign-track-production.up.railway.app · **Sample with interpreter:** https://sign-track-production.up.railway.app/watch/sample-handwash
+
 ## Why
 
 ASL is a language of its own, with its own grammar, and for many Deaf people English is a second language. Captions assume fast reading in that second language. Most videos (lessons, health information, public notices) never get a human interpreter, because it costs more than most makers can pay. Sign Track gives any video maker a way to add one, and keeps a person in charge of the words before anything is signed.
