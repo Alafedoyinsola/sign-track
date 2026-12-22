@@ -303,12 +303,26 @@ function playerEl(p, prefs) {
 
   // Fullscreen the whole player, not just the video, so the interpreter and captions stay on screen.
   const fsBtn = h('button', { class: 'fs-btn', type: 'button', 'aria-label': 'Full screen with interpreter', title: 'Full screen with interpreter (F)' }, '⛶');
-  const toggleFs = () => { if (document.fullscreenElement) document.exitFullscreen(); else (box.requestFullscreen || box.webkitRequestFullscreen)?.call(box); };
+  // iPhones (and browsers that refuse) can't full-screen a page element, so fall back to filling the window.
+  const setTheater = on => { box.classList.toggle('theater', on); document.body.classList.toggle('no-scroll', on); onFs(); };
+  const toggleFs = async () => {
+    if (box.classList.contains('theater')) return setTheater(false);
+    if (document.fullscreenElement) return document.exitFullscreen();
+    const req = box.requestFullscreen || box.webkitRequestFullscreen;
+    if (!req) return setTheater(true);
+    // Some embedded browsers neither grant nor refuse; don't leave the viewer waiting.
+    const answer = Promise.resolve().then(() => req.call(box)).then(() => true, () => false);
+    const ok = await Promise.race([answer, new Promise(r => setTimeout(() => r(!!document.fullscreenElement), 1000))]);
+    if (!ok && !document.fullscreenElement) setTheater(true);
+  };
+  const onEsc = e => { if (e.key === 'Escape' && box.classList.contains('theater')) setTheater(false); };
+  document.addEventListener('keydown', onEsc); cleanup.push(() => { document.removeEventListener('keydown', onEsc); document.body.classList.remove('no-scroll'); });
   fsBtn.addEventListener('click', toggleFs);
   box.append(fsBtn);
   const onKey = e => { if ((e.key === 'f' || e.key === 'F') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { e.preventDefault(); toggleFs(); } };
   document.addEventListener('keydown', onKey); cleanup.push(() => document.removeEventListener('keydown', onKey));
-  const onFs = () => fsBtn.setAttribute('aria-label', document.fullscreenElement ? 'Leave full screen' : 'Full screen with interpreter');
+  function onFs() { if (document.fullscreenElement && box.classList.contains('theater')) { box.classList.remove('theater'); document.body.classList.remove('no-scroll'); }
+    const on = !!document.fullscreenElement || box.classList.contains('theater'); fsBtn.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen with interpreter'); fsBtn.textContent = on ? '✕' : '⛶'; }
   document.addEventListener('fullscreenchange', onFs); cleanup.push(() => document.removeEventListener('fullscreenchange', onFs));
 
   const apply = () => { box.dataset.pos = prefs.position; box.dataset.size = prefs.size; box.classList.toggle('side', prefs.layout === 'side'); if (!prefs.captions) cap.textContent = ''; };

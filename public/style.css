@@ -145,3 +145,10 @@ legend { font-weight: 650; margin-bottom: 6px; }
 .player.side:fullscreen { display: grid; grid-template-columns: 1.4fr 1fr; }
 .player:fullscreen .caption { font-size: clamp(1.2rem, 2.6vw, 2.2rem); bottom: 9vh; }
 .player:fullscreen[data-pos^="bottom"]:not(.side) .interp { bottom: 9vh; }
+.player.theater { position: fixed; inset: 0; z-index: 50; border-radius: 0; display: flex; align-items: center; justify-content: center; }
+.player.theater .main { max-height: 100vh; height: 100%; object-fit: contain; }
+.player.theater.side { display: grid; grid-template-columns: 1.4fr 1fr; }
+.player.theater .caption { font-size: clamp(1.1rem, 2.6vw, 2.2rem); bottom: 9vh; }
+.player.theater[data-pos^="bottom"]:not(.side) .interp { bottom: 9vh; }
+@media (max-width: 900px) { .player.theater.side, .player.side:fullscreen { grid-template-columns: 1fr; } }
+body.no-scroll { overflow: hidden; }
