@@ -1,0 +1,62 @@
+{
+ "caption_file": null,
+ "completed_at": 1797973206,
+ "confidence": null,
+ "created_at": 1797973205,
+ "error": null,
+ "id": "asrtx_fc3a66db6a9e404289c393fa6cd73af0",
+ "language": "en",
+ "metadata": null,
+ "model": "asr.1",
+ "object": "audio.transcription",
+ "segments": [
+  {
+   "end": 4.04,
+   "id": "seg_ee24df87df7b44fab86010e43964fb73",
+   "start": 0.2,
+   "text": "Washing your hands is one of the best ways to stop germs from spreading."
+  },
+  {
+   "end": 5.56,
+   "id": "seg_6611825be8394b92bde82e0f6322f6a3",
+   "start": 5.16,
+   "text": "First,"
+  },
+  {
+   "end": 8.12,
+   "id": "seg_e68b1b9ee79a4336afb47a7a90a2ea4f",
+   "start": 6.04,
+   "text": "wet your hands with clean running water."
+  },
+  {
+   "end": 11.8,
+   "id": "seg_5f763090e7a6436a96543f5f48caa5b7",
+   "start": 9.16,
+   "text": "Then rub them with soap for at least twenty seconds."
+  },
+  {
+   "end": 15.184,
+   "id": "seg_b531aed03f8a4ad88fce2a3173d5c9ef",
+   "start": 12.925,
+   "text": "Do not forget the backs of your hands"
+  },
+  {
+   "end": 17.721,
+   "id": "seg_c37c2ae530ef4104a8845d17cf9c5686",
+   "start": 15.803,
+   "text": "between your fingers and under your nails."
+  },
+  {
+   "end": 21.637,
+   "id": "seg_b4a86a02912c4cc595872cd946971c8d",
+   "start": 18.84,
+   "text": "Rinse well and dry them with a clean towel."
+  }
+ ],
+ "started_at": 1797973205,
+ "status": "completed",
+ "text": "Washing your hands is one of the best ways to stop germs from spreading. First, wet your hands with clean running water. Then rub them with soap for at least twenty seconds. Do not forget the backs of your hands between your fingers and under your nails. Rinse well and dry them with a clean towel.",
+ "usage": {
+  "input_seconds": 22.491
+ }
+}

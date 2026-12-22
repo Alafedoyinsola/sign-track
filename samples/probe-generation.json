@@ -1,0 +1,69 @@
+{
+ "avatar": "v2-subject-1",
+ "background": "solid",
+ "background_color": "#1B4332",
+ "completed_at": 1797973258,
+ "created_at": 1797973208,
+ "error": null,
+ "id": "slggen_546d697c90864aa5a3e2e13a108e17a9",
+ "metadata": null,
+ "model": "slg.3.md",
+ "object": "sign.generation",
+ "output": {
+  "duration_sec": 23.625,
+  "expires_at": 1797976860,
+  "file_id": "file_f00f17c46ef94755bd3f947ee7fc95a8",
+  "mime_type": "video/mp4",
+  "url": "[short-lived]"
+ },
+ "segments": [
+  {
+   "end": 4.04,
+   "id": "seg_a682d48c6d854fed94ab84278775d5d0",
+   "start": 0.2,
+   "text": "Washing your hands is one of the best ways to stop germs from spreading."
+  },
+  {
+   "end": 5.56,
+   "id": "seg_84d07f1531514ef6a5e0189d45ef555a",
+   "start": 5.16,
+   "text": "First,"
+  },
+  {
+   "end": 8.12,
+   "id": "seg_297e4ab917d740b8bddfe357a265bed4",
+   "start": 6.04,
+   "text": "wet your hands with clean running water."
+  },
+  {
+   "end": 11.8,
+   "id": "seg_02d721701a894437baed998a2ccdde95",
+   "start": 9.16,
+   "text": "Then rub them with soap for at least twenty seconds."
+  },
+  {
+   "end": 15.184,
+   "id": "seg_5c2a0b4aaa03432fb02ca029bf1f6bdc",
+   "start": 12.925,
+   "text": "Do not forget the backs of your hands"
+  },
+  {
+   "end": 17.721,
+   "id": "seg_3b06e3b3cc57418db9bb7c03062e4433",
+   "start": 15.803,
+   "text": "between your fingers and under your nails."
+  },
+  {
+   "end": 21.637,
+   "id": "seg_ce76474cdfb34391bcac65f39147bc6f",
+   "start": 18.84,
+   "text": "Rinse well and dry them with a clean towel."
+  }
+ ],
+ "size": "720p",
+ "started_at": 1797973209,
+ "status": "completed",
+ "usage": {
+  "input_seconds": 23.625
+ }
+}
