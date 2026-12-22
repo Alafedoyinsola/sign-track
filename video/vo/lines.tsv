@@ -1,0 +1,13 @@
+1	card_problem	For many Deaf people, American Sign Language is their first language, and English is their second. Yet most videos offer only captions: fast reading, in a second language.
+2	card_problem	A human interpreter is rarely added to everyday videos, because it costs more than most video makers can pay.
+3	home	Sign Track adds a signing A S L interpreter to any video, in sync, in about a minute. It is built on the Sign-Speak A P I.
+4	upload	Here is a short health lesson about mosquito nets. I upload it, and Sign-Speak's speech recognition returns every phrase, with its timing, in a few seconds.
+5	review	Before anything is signed, a person checks the words. Each line plays against the video.
+6	fix	And that matters. Speech recognition heard "insecticide" as "insect aside", and "so mosquitoes cannot get in" as "some mosquitoes cannot get in". One word changes the meaning. A Deaf viewer would have been signed the wrong message. I fix both, and the edits save as I go.
+7	settings	I choose a signer, and a plain background that keeps the hands easy to see. Sign Track shows the cost first. Then the checked lines go to Sign-Speak's signing avatar as timed segments, so each line is signed at the moment it is spoken.
+8	signing	About thirty seconds later, the interpreter is ready.
+9	player	The interpreter stays locked to the video, through pausing, seeking and speed changes. Captions and the transcript follow along, and any line can be chosen to jump straight to it.
+10	controls	Viewers choose what works for them: a corner or side by side, a bigger signer, captions on or off, slower playback. And full screen keeps the interpreter on screen, where a normal video player would hide it.
+11	share	Share a link, or download an M P 4 with the interpreter and captions built in, ready for any platform.
+12	card_tech	Under the hood: Sign-Speak speech to text and timed sign generation, jobs that resume safely after a restart, a spending guard that protects the credit, and tested, open source code. It is live now.
+13	card_close	The interpreter beside this video was made with Sign Track. Machine signing does not replace a Deaf interpreter for legal or medical content. But for the everyday videos that get nothing today, it is a real start. Sign Track. The link is below.

@@ -402,12 +402,12 @@ function readyView(p, rerender) {
   return h('div', { class: 'grid2' },
     h('div', {}, player.box, playerControls(prefs, player, () => { const d = exportBox.querySelector('.export-desc'); if (d) d.textContent = exportDesc(); })),
     h('div', { style: 'display:grid;gap:16px' },
-      h('div', { class: 'card' }, h('h2', {}, 'Share'), h('p', { class: 'small muted' }, 'Anyone with the link can watch with the interpreter, and pick their own layout and size.'), h('div', { class: 'share' }, shareIn, copyBtn)),
-      h('div', { class: 'card' }, h('h2', {}, 'Download'), exportBox),
       h('div', { class: 'card' }, h('h2', {}, 'Transcript'), transcriptList(p, player),
         p.sample ? null : h('button', { class: 'btn secondary small', style: 'margin-top:10px', type: 'button', onclick: async () => {
           await api(`/api/projects/${p.id}/segments`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ segments: p.segments }) }); rerender();
         } }, 'Edit the words and sign again')),
+      h('div', { class: 'card' }, h('h2', {}, 'Share'), h('p', { class: 'small muted' }, 'Anyone with the link can watch with the interpreter, and pick their own layout and size.'), h('div', { class: 'share' }, shareIn, copyBtn)),
+      h('div', { class: 'card' }, h('h2', {}, 'Download'), exportBox),
       h('p', { class: 'small muted' }, `Signed by Sign-Speak (${p.signing?.avatar ? AVATAR_NAMES[p.signing.avatar] || p.signing.avatar : 'avatar'}) from ${signedLines(p).length} checked lines.`)));
 }
 

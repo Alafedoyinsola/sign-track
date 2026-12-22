@@ -120,7 +120,7 @@ legend { font-weight: 650; margin-bottom: 6px; }
 .seg-btns button { font: inherit; font-size: .85rem; border: 0; background: #fff; padding: 7px 12px; cursor: pointer; min-height: 38px; color: var(--ink); }
 .seg-btns button + button { border-left: 1.5px solid #B9C1CF; }
 .seg-btns button[aria-pressed="true"] { background: var(--navy); color: #fff; }
-.transcript { max-height: 340px; overflow: auto; list-style: none; padding: 0; margin: 0; }
+.transcript { max-height: 270px; overflow: auto; list-style: none; padding: 0; margin: 0; }
 .transcript li { padding: 6px 10px; border-radius: 8px; cursor: pointer; }
 .transcript li:hover { background: #F1EDE4; }
 .transcript li.active { background: #FFF0C2; font-weight: 600; }

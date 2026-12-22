@@ -4,3 +4,13 @@ node_modules/
 data/
 samples/*.wav
 samples/probe-sheet.jpg
+video/frames/
+video/*.mp4
+video/*.jpg
+video/*.wav
+video/vo/*.wav
+video/clips/
+video/build/
+video/marks.json
+video/sheet*.txt
+video/project.txt
