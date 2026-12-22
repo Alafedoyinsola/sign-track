@@ -15,9 +15,9 @@ ASL is a language of its own, with its own grammar, and for many Deaf people Eng
 ## How it works
 
 1. **Upload.** The video goes to Sign-Speak speech-to-text (`asr.1`), which returns phrases with start and end times.
-2. **Check the words.** Short pieces are joined into whole phrases. You play each line against the video and fix misheard words, names and numbers, or join, split, add or delete lines. Times are checked against Sign-Speak's rules before you can sign, and you see the cost first.
+2. **Check the words.** Short pieces are joined into whole phrases. You play each line against the video and fix misheard words, names and numbers, or join, split, add or delete lines. Edits save as you go. Times are checked against Sign-Speak's rules before you can sign, and you see the cost first.
 3. **Sign.** The checked lines go to Sign-Speak sign generation (`slg.3.md`) as **timed segments**, so the avatar signs each line in the same window it is spoken. You choose the signer and a plain background colour.
-4. **Watch and share.** The player keeps the interpreter video locked to the main video (play, pause, seek, speed; drift is corrected every 120 ms). Viewers pick corner or side-by-side layout, interpreter size and corner, captions on or off, and speed. Their choice is remembered.
+4. **Watch and share.** The player keeps the interpreter video locked to the main video (play, pause, seek, speed; drift is corrected every 120 ms). Viewers pick corner or side-by-side layout, interpreter size and corner, captions on or off, and speed. Their choice is remembered. Full screen covers the whole player, so the interpreter and captions stay on screen (the video's own full-screen button, which would hide them, is turned off).
 5. **Download.** ffmpeg burns the interpreter (and, if wanted, captions placed clear of the interpreter) into a 1280-wide MP4.
 
 In testing, checking the words mattered: on the mosquito-net sample, speech-to-text heard "insecticide" as "insect aside" and "so mosquitoes cannot get in" as "some mosquitoes cannot get in". Both were fixed on the review screen before signing.
@@ -43,7 +43,7 @@ Everything in this repository was written for IRIS 5:
 - the transcript review editor (play a line, join, split, add, delete, edit times, cost estimate);
 - the synced two-video player with layout, size, corner, caption and speed controls;
 - MP4 export with ffmpeg, including captions placed clear of the interpreter;
-- the spending guard, job resume, and 7-day clean-up.
+- the spending guard (a daily total, plus per-visitor limits on uploads and signing runs), job resume, and 7-day clean-up.
 
 It uses Sign-Speak's models; it does not train or change them.
 
@@ -66,6 +66,7 @@ npm test
 | `MAX_UPLOAD_MB` | `200` | Largest upload accepted |
 | `DAILY_SECONDS` | `1800` | Most seconds sent to Sign-Speak per day, across everyone |
 | `PER_IP_PER_DAY` | `6` | Most new videos per visitor per day |
+| `SIGNS_PER_IP_PER_DAY` | `10` | Most signing runs per visitor per day |
 
 A read-only sample project (`/watch/sample-handwash`) is built from `samples/` on start, so the app can be tried without spending credit.
 

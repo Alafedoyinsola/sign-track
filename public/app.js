@@ -40,13 +40,17 @@ document.addEventListener('click', e => {
 
 function reset() { clearTimeout(pollTimer); cleanup.forEach(f => f()); cleanup = []; view.replaceChildren(); }
 
+let firstRoute = true;
 async function route() {
   reset();
   const p = location.pathname;
   let m;
-  if ((m = p.match(/^\/p\/([a-z0-9-]+)/))) return projectPage(m[1]);
-  if ((m = p.match(/^\/watch\/([a-z0-9-]+)/))) return watchPage(m[1]);
-  homePage();
+  if ((m = p.match(/^\/p\/([a-z0-9-]+)/))) await projectPage(m[1]);
+  else if ((m = p.match(/^\/watch\/([a-z0-9-]+)/))) await watchPage(m[1]);
+  else homePage();
+  // After moving between pages, put keyboard and screen-reader focus at the top of the new page.
+  if (!firstRoute) { window.scrollTo(0, 0); document.getElementById('main').focus({ preventScroll: true }); }
+  firstRoute = false;
   if (location.hash === '#how') document.getElementById('how')?.scrollIntoView();
 }
 
@@ -80,8 +84,9 @@ function homePage() {
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); start(e.dataTransfer.files[0]); });
 
-  const mainV = h('video', { src: '/media/sample-handwash/original', muted: true, autoplay: true, loop: true, playsinline: true, 'aria-hidden': 'true', tabindex: '-1' });
-  const pipV = h('video', { src: '/media/sample-handwash/avatar', muted: true, autoplay: true, loop: true, playsinline: true, 'aria-hidden': 'true', tabindex: '-1' });
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;   // no moving preview for people who ask for less motion
+  const mainV = h('video', { src: '/media/sample-handwash/original#t=6', muted: true, autoplay: !still, loop: true, playsinline: true, preload: 'metadata', 'aria-hidden': 'true', tabindex: '-1' });
+  const pipV = h('video', { src: '/media/sample-handwash/avatar#t=6', muted: true, autoplay: !still, loop: true, playsinline: true, preload: 'metadata', 'aria-hidden': 'true', tabindex: '-1' });
   const sync = () => { if (Math.abs(pipV.currentTime - mainV.currentTime) > 0.25) pipV.currentTime = mainV.currentTime; };
   const t = setInterval(sync, 500); cleanup.push(() => clearInterval(t));
 
@@ -181,6 +186,19 @@ function reviewView(p, rerender) {
   const list = h('ol', { class: 'lines', 'aria-label': 'Transcript lines' });
   const problemEl = h('div', { 'aria-live': 'polite' });
   const costEl = h('p', { class: 'small muted' });
+  const savedEl = h('p', { class: 'small muted', 'aria-live': 'polite', style: 'min-height:1.4em;margin:6px 0 0' });
+  let saveTimer = null, dirty = false;
+  const autosave = () => {
+    if (p.sample) return;
+    dirty = true; clearTimeout(saveTimer); savedEl.textContent = '';
+    saveTimer = setTimeout(async () => {
+      if (validateSegments(segs, p.duration)) { savedEl.textContent = 'Not saved yet: fix the problem shown first.'; return; }
+      try { await api(`/api/projects/${p.id}/segments`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ segments: segs }) }); dirty = false; savedEl.textContent = 'Changes saved ✓'; }
+      catch (e) { savedEl.textContent = 'Could not save: ' + e.message; }
+    }, 1200);
+  };
+  const beforeUnload = e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
+  window.addEventListener('beforeunload', beforeUnload); cleanup.push(() => { window.removeEventListener('beforeunload', beforeUnload); clearTimeout(saveTimer); });
   let stopAt = null;
 
   const draw = () => {
@@ -206,7 +224,8 @@ function reviewView(p, rerender) {
     segs.splice(i, 1, { start: s.start, end: mid, text: words.slice(0, half).join(' ') }, { start: mid, end: s.end, text: words.slice(half).join(' ') });
     draw(); say('Line split in two. Check the times.');
   };
-  const check = () => {
+  const check = (fromEdit = true) => {
+    if (fromEdit && check.ready) autosave();
     const problem = validateSegments(segs, p.duration);
     problemEl.replaceChildren(problem ? h('p', { class: 'notice error' }, problem) : '');
     const secs = segs.length ? segs[segs.length - 1].end : 0;
@@ -228,7 +247,8 @@ function reviewView(p, rerender) {
     h('p', { class: 'small muted' }, 'Signers 1 to 3 can change background. A dark plain background makes hands easiest to see.'));
   const signBtn = h('button', { class: 'btn sun', type: 'button' }, 'Sign it');
   signBtn.addEventListener('click', async () => {
-    if (check()) return;
+    if (check(false)) return;
+    clearTimeout(saveTimer); dirty = false;
     signBtn.disabled = true; signBtn.textContent = 'Saving…';
     try {
       await api(`/api/projects/${p.id}/segments`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ segments: segs }) });
@@ -238,16 +258,16 @@ function reviewView(p, rerender) {
     } catch (e) { problemEl.replaceChildren(h('p', { class: 'notice error', role: 'alert' }, e.message)); signBtn.disabled = false; signBtn.textContent = 'Sign it'; }
   });
 
-  draw();
+  draw(); check.ready = true;
   return h('div', { class: 'review' },
     h('div', { class: 'side' }, video,
       h('div', { class: 'card', style: 'margin-top:14px' },
         h('h2', {}, 'Then sign it'), avatarField, bgField, costEl, problemEl,
-        h('div', { class: 'row' }, signBtn, p.signing?.file ? h('a', { class: 'btn secondary', href: `/watch/${p.id}` }, 'Back to the last version') : null))),
+        h('div', { class: 'row' }, signBtn, hasSigned(p) ? h('a', { class: 'btn secondary', href: `/watch/${p.id}` }, 'Watch the last signed version') : null))),
     h('div', {},
-      h('h2', {}, `Check the words (${segs.length} lines)`),
+      h('h2', {}, 'Check the words'),
       h('p', { class: 'muted' }, 'The interpreter signs exactly what is written here. Play each line, and fix names, numbers and anything misheard. Each line is signed between its two times.'),
-      list,
+      list, savedEl,
       h('button', { class: 'btn secondary small', style: 'margin-top:10px', type: 'button', onclick: () => {
         const last = segs[segs.length - 1]; const start = last ? last.end + 0.2 : 0;
         segs.push({ start: +start.toFixed(3), end: +(start + 2).toFixed(3), text: '' }); draw();
@@ -257,12 +277,12 @@ function reviewView(p, rerender) {
 
 // ---------- ready: the player ----------
 function playerEl(p, prefs) {
-  const main = h('video', { class: 'main', src: `/media/${p.id}/original`, controls: true, playsinline: true, preload: 'auto' });
+  const main = h('video', { class: 'main', src: `/media/${p.id}/original`, controls: true, playsinline: true, preload: 'auto', controlslist: 'nofullscreen nodownload', disablepictureinpicture: true, 'aria-label': `${p.title}, video` });
   const interpV = h('video', { src: `/media/${p.id}/avatar?v=${p.signVersion}`, muted: true, playsinline: true, preload: 'auto', 'aria-label': 'ASL interpreter' });
   const interp = h('div', { class: 'interp' }, interpV);
   const cap = h('div', { class: 'caption', 'aria-hidden': 'true' });
   const box = h('div', { class: 'player', 'data-pos': prefs.position, 'data-size': prefs.size }, main, interp, cap);
-  const segs = p.segments || [];
+  const segs = signedLines(p);
 
   // Keep the interpreter on the main video's clock.
   const follow = () => {
@@ -281,10 +301,24 @@ function playerEl(p, prefs) {
   const t = setInterval(() => { follow(); const i = activeIndex(segs, main.currentTime); cap.textContent = prefs.captions && i >= 0 ? segs[i].text : ''; box.dispatchEvent(new CustomEvent('line', { detail: i })); }, 120);
   cleanup.push(() => clearInterval(t));
 
+  // Fullscreen the whole player, not just the video, so the interpreter and captions stay on screen.
+  const fsBtn = h('button', { class: 'fs-btn', type: 'button', 'aria-label': 'Full screen with interpreter', title: 'Full screen with interpreter (F)' }, '⛶');
+  const toggleFs = () => { if (document.fullscreenElement) document.exitFullscreen(); else (box.requestFullscreen || box.webkitRequestFullscreen)?.call(box); };
+  fsBtn.addEventListener('click', toggleFs);
+  box.append(fsBtn);
+  const onKey = e => { if ((e.key === 'f' || e.key === 'F') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { e.preventDefault(); toggleFs(); } };
+  document.addEventListener('keydown', onKey); cleanup.push(() => document.removeEventListener('keydown', onKey));
+  const onFs = () => fsBtn.setAttribute('aria-label', document.fullscreenElement ? 'Leave full screen' : 'Full screen with interpreter');
+  document.addEventListener('fullscreenchange', onFs); cleanup.push(() => document.removeEventListener('fullscreenchange', onFs));
+
   const apply = () => { box.dataset.pos = prefs.position; box.dataset.size = prefs.size; box.classList.toggle('side', prefs.layout === 'side'); if (!prefs.captions) cap.textContent = ''; };
   apply();
   return { box, main, apply };
 }
+
+// Captions and the transcript show exactly what the interpreter signs, even while newer edits wait to be signed.
+const signedLines = p => (p.signing?.status === 'completed' && p.signing.signedSegments?.length) ? p.signing.signedSegments : (p.segments || []);
+const hasSigned = p => p.signing?.status === 'completed' && !!p.signing.file;
 
 function segButtons(label, options, get, set) {
   const wrap = h('div', { class: 'seg-btns', role: 'group', 'aria-label': label });
@@ -297,8 +331,8 @@ function segButtons(label, options, get, set) {
 function loadPrefs() { try { return { position: 'bottom-right', size: 'medium', layout: 'corner', captions: true, ...JSON.parse(localStorage.getItem('signtrack.prefs') || '{}') }; } catch { return { position: 'bottom-right', size: 'medium', layout: 'corner', captions: true }; } }
 function savePrefs(p) { try { localStorage.setItem('signtrack.prefs', JSON.stringify(p)); } catch {} }
 
-function playerControls(prefs, player) {
-  const upd = (k, v) => { prefs[k] = v; savePrefs(prefs); player.apply(); };
+function playerControls(prefs, player, onChange) {
+  const upd = (k, v) => { prefs[k] = v; savePrefs(prefs); player.apply(); onChange?.(); };
   return h('div', { class: 'controls' },
     segButtons('Layout', [['corner', 'Corner'], ['side', 'Side by side']], () => prefs.layout, v => upd('layout', v)),
     segButtons('Interpreter size', [['small', 'S'], ['medium', 'M'], ['large', 'L']], () => prefs.size, v => upd('size', v)),
@@ -309,7 +343,7 @@ function playerControls(prefs, player) {
 
 function transcriptList(p, player) {
   const ul = h('ol', { class: 'transcript', 'aria-label': 'Transcript. Choose a line to jump to it.' },
-    (p.segments || []).map((s, i) => h('li', { tabindex: 0, 'data-i': i, role: 'button', onclick: () => { player.main.currentTime = s.start; player.main.play(); }, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); player.main.currentTime = s.start; player.main.play(); } } },
+    signedLines(p).map((s, i) => h('li', { tabindex: 0, 'data-i': i, role: 'button', onclick: () => { player.main.currentTime = s.start; player.main.play(); }, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); player.main.currentTime = s.start; player.main.play(); } } },
       h('time', {}, fmtTime(s.start, false)), s.text)));
   let last = -2;
   player.box.addEventListener('line', e => {
@@ -325,9 +359,10 @@ function readyView(p, rerender) {
   const player = playerEl(p, prefs);
   const shareUrl = `${location.origin}/watch/${p.id}`;
   const shareIn = h('input', { value: shareUrl, readonly: true, 'aria-label': 'Link to watch this video with the interpreter' });
-  const copyBtn = h('button', { class: 'btn small', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(shareUrl); copyBtn.textContent = 'Copied'; say('Link copied.'); } catch { shareIn.select(); } } }, 'Copy');
+  const copyBtn = h('button', { class: 'btn small', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(shareUrl); copyBtn.textContent = 'Copied ✓'; say('Link copied.'); setTimeout(() => { copyBtn.textContent = 'Copy'; }, 2500); } catch { shareIn.select(); say('Select the link and copy it.'); } } }, 'Copy');
 
   const exportBox = h('div');
+  const exportDesc = () => `The interpreter goes in the ${prefs.position.replace('-', ' ')} corner at size ${prefs.size[0].toUpperCase()}, with captions ${prefs.captions ? 'built in' : 'off'}. Change these with the controls under the video.` + (prefs.layout === 'side' ? ' (The download always uses the corner layout.)' : '');
   const drawExport = (state) => {
     if (!config.canExport) { exportBox.replaceChildren(h('p', { class: 'small muted' }, 'Download is not available on this server.')); return; }
     const ex = state || p.export;
@@ -337,7 +372,7 @@ function readyView(p, rerender) {
       try { const q = await api(`/api/projects/${p.id}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ position: prefs.position, size: prefs.size, captions: prefs.captions }) }); pollExport(q.export); }
       catch (e) { exportBox.append(h('p', { class: 'notice error' }, e.message)); btn.disabled = false; btn.textContent = 'Make the MP4'; }
     });
-    const parts = [h('p', { class: 'small muted' }, `Uses the interpreter corner, size and captions you picked above (now: ${prefs.position.replace('-', ' ')}, ${prefs.size}, captions ${prefs.captions ? 'on' : 'off'}).`), btn];
+    const parts = [h('p', { class: 'small muted export-desc' }, exportDesc()), btn];
     if (ex?.status === 'running') { btn.disabled = true; btn.textContent = 'Making the MP4…'; }
     if (ex?.status === 'completed') parts.push(h('p', { class: 'notice ok', style: 'margin-top:10px' }, 'Your MP4 is ready. ', h('a', { href: `/media/${p.id}/export`, download: true }, 'Download it')));
     if (ex?.status === 'failed') parts.push(h('p', { class: 'notice error' }, ex.error));
@@ -351,7 +386,7 @@ function readyView(p, rerender) {
   drawExport();
 
   return h('div', { class: 'grid2' },
-    h('div', {}, player.box, playerControls(prefs, player)),
+    h('div', {}, player.box, playerControls(prefs, player, () => { const d = exportBox.querySelector('.export-desc'); if (d) d.textContent = exportDesc(); })),
     h('div', { style: 'display:grid;gap:16px' },
       h('div', { class: 'card' }, h('h2', {}, 'Share'), h('p', { class: 'small muted' }, 'Anyone with the link can watch with the interpreter, and pick their own layout and size.'), h('div', { class: 'share' }, shareIn, copyBtn)),
       h('div', { class: 'card' }, h('h2', {}, 'Download'), exportBox),
@@ -359,14 +394,14 @@ function readyView(p, rerender) {
         p.sample ? null : h('button', { class: 'btn secondary small', style: 'margin-top:10px', type: 'button', onclick: async () => {
           await api(`/api/projects/${p.id}/segments`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ segments: p.segments }) }); rerender();
         } }, 'Edit the words and sign again')),
-      h('p', { class: 'small muted' }, `Signed by Sign-Speak (${p.signing?.avatar ? AVATAR_NAMES[p.signing.avatar] || p.signing.avatar : 'avatar'}) from ${p.segments?.length || 0} checked lines.`)));
+      h('p', { class: 'small muted' }, `Signed by Sign-Speak (${p.signing?.avatar ? AVATAR_NAMES[p.signing.avatar] || p.signing.avatar : 'avatar'}) from ${signedLines(p).length} checked lines.`)));
 }
 
 // ---------------- watch (viewer page) ----------------
 async function watchPage(id) {
   let p;
   try { p = await api(`/api/projects/${id}`); } catch (e) { view.append(h('p', { class: 'notice error' }, e.message)); return; }
-  if (p.stage !== 'ready') { view.append(h('p', { class: 'notice' }, 'This video is not signed yet.'), h('a', { href: `/p/${id}` }, 'Open the project')); return; }
+  if (!hasSigned(p)) { view.append(h('h1', { style: 'font-size:1.6rem' }, p.title), h('p', { class: 'notice' }, 'This video is not signed yet.'), h('p', {}, h('a', { href: `/p/${id}` }, 'Open the project'))); return; }
   document.title = `${p.title} · with ASL · Sign Track`;
   const prefs = loadPrefs();
   const player = playerEl(p, prefs);

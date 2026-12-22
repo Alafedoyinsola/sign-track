@@ -19,7 +19,8 @@ const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
 const MAX_SECONDS = Number(process.env.MAX_VIDEO_SECONDS || 300);   // per video
 const MAX_BYTES = Number(process.env.MAX_UPLOAD_MB || 200) * 1024 * 1024;
 const DAILY_SECONDS = Number(process.env.DAILY_SECONDS || 1800);    // all visitors, per day
-const PER_IP_PER_DAY = Number(process.env.PER_IP_PER_DAY || 6);
+const PER_IP_PER_DAY = Number(process.env.PER_IP_PER_DAY || 6);          // new videos per visitor per day
+const SIGNS_PER_IP_PER_DAY = Number(process.env.SIGNS_PER_IP_PER_DAY || 10); // signing runs per visitor per day
 const ASR_MODEL = 'asr.1';
 const SLG_MODEL = process.env.SLG_MODEL || 'slg.3.md';
 const AVATARS = ['v2-subject-1', 'v2-subject-2', 'v2-subject-3', 'default-female', 'default-male'];
@@ -67,7 +68,7 @@ function load(id) {
   if (projects.has(id)) return projects.get(id);
   const f = path.join(projDir(id), 'project.json');
   if (!fs.existsSync(f)) return null;
-  const p = JSON.parse(fs.readFileSync(f, 'utf8'));
+  let p; try { p = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; }   // a damaged file must not take the site down
   projects.set(id, p); return p;
 }
 function publicView(p) {
@@ -77,16 +78,23 @@ function publicView(p) {
 
 // ---------- spending guard (protects the shared API credit) ----------
 const usageFile = path.join(DATA, 'usage.json');
-let usage = fs.existsSync(usageFile) ? JSON.parse(fs.readFileSync(usageFile, 'utf8')) : {};
-function usageToday() { if (usage.day !== today()) usage = { day: today(), seconds: 0, ips: {} }; return usage; }
+let usage = {}; try { usage = JSON.parse(fs.readFileSync(usageFile, 'utf8')); } catch {}
+function usageToday() { if (usage.day !== today()) usage = { day: today(), seconds: 0, ips: {}, signs: {} }; usage.signs ||= {}; return usage; }
 function canSpend(ip, seconds) {
   const u = usageToday();
   if ((u.ips[ip] || 0) >= PER_IP_PER_DAY) return `This site lets each visitor process ${PER_IP_PER_DAY} videos a day. Try the sample, or come back tomorrow.`;
   if (u.seconds + seconds > DAILY_SECONDS) return 'Today\'s shared processing allowance on this demo is used up. The sample still works, and it resets at midnight UTC.';
   return null;
 }
-function recordSpend(ip, seconds, countVideo) {
-  const u = usageToday(); u.seconds += seconds; if (countVideo) u.ips[ip] = (u.ips[ip] || 0) + 1;
+function canSign(ip, seconds) {
+  const u = usageToday();
+  if ((u.signs[ip] || 0) >= SIGNS_PER_IP_PER_DAY) return `This site lets each visitor sign ${SIGNS_PER_IP_PER_DAY} times a day. Come back tomorrow, or watch the sample.`;
+  return canSpend('', seconds);
+}
+function recordSpend(ip, seconds, countVideo, countSign) {
+  const u = usageToday(); u.seconds += seconds;
+  if (countVideo) u.ips[ip] = (u.ips[ip] || 0) + 1;
+  if (countSign) u.signs[ip] = (u.signs[ip] || 0) + 1;
   fs.writeFileSync(usageFile, JSON.stringify(u));
 }
 
@@ -138,7 +146,7 @@ async function runTranscription(p) {
     if (done.status !== 'completed') throw new Error(done.error?.message || `Transcription ${done.status}.`);
     const seconds = done.usage?.input_seconds || 0;
     recordSpend(p.ip, seconds, false);
-    p.transcription = { id: done.id, status: 'completed', text: done.text, rawSegments: done.segments.map(s => ({ start: s.start, end: s.end, text: s.text })), seconds };
+    p.transcription = { id: done.id, status: 'completed', text: done.text, rawSegments: (done.segments || []).map(s => ({ start: s.start, end: s.end, text: s.text })), seconds };
     if (!p.duration) p.duration = seconds;
     p.segments = mergePhrases(p.transcription.rawSegments);
     p.stage = p.segments.length ? 'review' : 'nospeech';
@@ -160,13 +168,14 @@ async function runGeneration(p, opts) {
     const r = await fetch(done.output.url);
     if (!r.ok) throw new Error('Could not download the signing video.');
     fs.writeFileSync(out, Buffer.from(await r.arrayBuffer()));
-    recordSpend(p.ip, done.usage?.input_seconds || 0, false);
-    p.signing = { ...p.signing, status: 'completed', id: done.id, file: path.basename(out), duration: done.output.duration_sec, seconds: done.usage?.input_seconds, signedSegments: done.segments.map(s => ({ start: s.start, end: s.end, text: s.text })), finishedAt: now() };
+    recordSpend(p.ip, (done.usage?.input_seconds || 0) - (opts.reserved || 0), false);
+    p.signing = { ...p.signing, status: 'completed', id: done.id, file: path.basename(out), duration: done.output.duration_sec, seconds: done.usage?.input_seconds, signedSegments: (done.segments || []).map(s => ({ start: s.start, end: s.end, text: s.text })), finishedAt: now() };
     p.export = null;
     p.stage = 'ready'; save(p);
-  } catch (e) { p.stage = 'error'; p.error = friendly(e); save(p); }
+  } catch (e) { if (opts.reserved) recordSpend(p.ip, -opts.reserved, false); p.stage = 'error'; p.error = friendly(e); save(p); }
 }
 
+let exportQueue = Promise.resolve();   // one ffmpeg at a time keeps a small server responsive
 function runExport(p, opts) {
   return new Promise(resolve => {
     const dir = projDir(p.id);
@@ -190,10 +199,11 @@ function runExport(p, opts) {
     const args = ['-y', '-loglevel', 'error', '-i', path.join(dir, p.original.file), '-i', path.join(dir, p.signing.file), '-filter_complex', filter, '-map', '[v]', '-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', out];
     p.export = { status: 'running', startedAt: now(), opts }; save(p);
     const ff = spawn('ffmpeg', args); let err = '';
-    ff.stderr.on('data', d => { err += d; });
+    ff.stderr.on('data', d => { err += d; if (err.length > 20000) err = err.slice(-4000); });
+    ff.on('error', e => { p.export = { status: 'failed', error: 'The export could not start: ' + e.message, opts }; save(p); resolve(); });
     ff.on('close', code => {
       if (code === 0) p.export = { status: 'completed', file: path.basename(out), opts, finishedAt: now() };
-      else p.export = { status: 'failed', error: 'The export failed. ' + err.slice(-300), opts };
+      else { console.error('export failed', p.id, err.slice(-1000)); p.export = { status: 'failed', error: 'The MP4 could not be made. Please try again.', opts }; }
       save(p); resolve();
     });
   });
@@ -263,13 +273,16 @@ function serveFile(req, res, file, type, extra = {}) {
   res.writeHead(200, { ...headers, 'Content-Length': st.size });
   fs.createReadStream(file).pipe(res);
 }
-const clientIp = req => (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+// Behind Railway's proxy the visitor can send their own X-Forwarded-For; the proxy appends the real address last
+// and also sets X-Real-IP. Never trust the first entry.
+const clientIp = req => String(req.headers['x-real-ip'] || '').trim() || (req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress || 'unknown';
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const parts = url.pathname.split('/').filter(Boolean);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   try {
     // health
     if (url.pathname === '/api/health') return send(res, 200, { ok: true, key: !!KEY, ffmpeg: HAS_FFMPEG, maxSeconds: MAX_SECONDS });
@@ -289,7 +302,10 @@ const server = http.createServer(async (req, res) => {
       const file = path.join(projDir(id), 'original' + ext);
       let n = 0; const ws = fs.createWriteStream(file);
       try {
-        for await (const c of req) { n += c.length; if (n > MAX_BYTES) throw Object.assign(new Error(`Videos up to ${MAX_BYTES / 1048576} MB, please.`), { status: 413 }); ws.write(c); }
+        for await (const c of req) {
+          n += c.length; if (n > MAX_BYTES) throw Object.assign(new Error(`Videos up to ${MAX_BYTES / 1048576} MB, please.`), { status: 413 });
+          if (!ws.write(c)) await new Promise(r => ws.once('drain', r));   // don't hold a big upload in memory
+        }
       } catch (e) { ws.destroy(); fs.rmSync(projDir(id), { recursive: true, force: true }); throw e; }
       await new Promise(r => ws.end(r));
       const info = probeDuration(file);
@@ -315,6 +331,7 @@ const server = http.createServer(async (req, res) => {
       if (p.sample && req.method !== 'GET' && action !== 'export') return fail(res, 403, 'The sample is read-only. Upload your own video to edit and sign it.');
       if (req.method === 'POST' && action === 'retry') {
         if (p.stage !== 'error') return fail(res, 409, 'Nothing to retry.');
+        const why = canSpend(clientIp(req), p.duration || 60); if (why) return fail(res, 429, why);
         p.attempt = (p.attempt || 0) + 1;
         if (!p.transcription || p.transcription.status !== 'completed') runTranscription(p); else { p.stage = 'review'; save(p); }
         return send(res, 202, publicView(p));
@@ -335,9 +352,11 @@ const server = http.createServer(async (req, res) => {
         const avatar = AVATARS.includes(body.avatar) ? body.avatar : 'v2-subject-1';
         const background = /^#[0-9a-fA-F]{6}$/.test(body.background || '') ? body.background : '#1F2937';
         const est = Math.max(...p.segments.map(s => s.end));
-        const why = canSpend(p.ip, est); if (why) return fail(res, 429, why);
+        const ip = clientIp(req);
+        const why = canSign(ip, est); if (why) return fail(res, 429, why);
+        recordSpend(ip, est, false, true);   // reserve now; corrected when Sign-Speak reports the real seconds
         p.signVersion = (p.signVersion || 0) + 1;
-        runGeneration(p, { avatar, background });
+        runGeneration(p, { avatar, background, reserved: est });
         return send(res, 202, publicView(p));
       }
       if (req.method === 'POST' && action === 'export') {
@@ -345,9 +364,14 @@ const server = http.createServer(async (req, res) => {
         if (p.stage !== 'ready' || !p.signing?.file) return fail(res, 409, 'Sign the video first.');
         if (p.export?.status === 'running') return send(res, 202, publicView(p));
         const body = await readJson(req);
-        const opts = { position: String(body.position || 'bottom-right'), size: String(body.size || 'medium'), captions: !!body.captions };
+        const opts = {
+          position: ['bottom-right', 'bottom-left', 'top-right', 'top-left'].includes(body.position) ? body.position : 'bottom-right',
+          size: ['small', 'medium', 'large'].includes(body.size) ? body.size : 'medium',
+          captions: !!body.captions,
+        };
         if (p.export?.status === 'completed' && JSON.stringify(p.export.opts) === JSON.stringify(opts) && fs.existsSync(path.join(projDir(p.id), p.export.file))) return send(res, 200, publicView(p));
-        runExport(p, opts);
+        p.export = { status: 'running', queuedAt: now(), opts }; save(p);
+        exportQueue = exportQueue.then(() => runExport(p, opts));
         return send(res, 202, publicView(p));
       }
       return fail(res, 405, 'Not allowed.');
